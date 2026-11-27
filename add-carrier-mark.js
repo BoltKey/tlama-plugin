@@ -1,28 +1,13 @@
-var logoUrls = {
-  "Z": "https://www.agionet.cz/media/k2/items/cache/zasilkovna_logo-banner-900px_XL.jpg",
-  "D": "https://pbs.twimg.com/profile_images/1388149186802208776/kARKF09k_400x400.png",
-  "G": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/Logo-GLS-1080x1080px.svg/1024px-Logo-GLS-1080x1080px.svg.png",
-  "B": "https://pbs.twimg.com/profile_images/1331256080022859779/w5PIaybZ_400x400.jpg",
-  "P": "https://1gr.cz/fotky/idnes/13/081/cl5/VSE4d167e_CPlogo.jpg",
-  "PPL": "https://www.eman.cz/wp-content/uploads/2020/11/logo_ppl.png"
-}
-
-
-var wrap = document.createElement("div");
-wrap.style.position = "absolute";
-wrap.style.opacity = "0";
-wrap.style.height = "1px";
-document.body.appendChild(wrap);
-for (var url of Object.values(logoUrls)) {
-  var e = document.createElement("img");
-  e.src = url;
-  e.style.height = "1px";
-  wrap.appendChild(e);
-}
-
-
-function main() {
-  var carrierString = document.querySelector("h2").innerHTML;
+// Carrier logo in the top-left corner of the printout. Uses embedded images
+// (carrier-logos.js) in an <img>, inserted as soon as the script runs, so the
+// logo is ready before the page triggers printing (Chrome prints whatever has
+// been painted at that moment; external background images were getting dropped).
+function addCarrierLogo() {
+  var h2 = document.querySelector("h2");
+  if (!h2 || document.getElementById("tlama-carrier-logo")) {
+    return;
+  }
+  var carrierString = h2.innerHTML;
   var carrierCodes = {
     "Zásilkovna": "Z",
     "Doručení na adresu": "Z",
@@ -41,24 +26,32 @@ function main() {
       console.log("found code", targetCode);
     }
   }
+  if (!targetCode) {
+    return;
+  }
 
-  var carrierCodeElement = document.createElement("div");
+  var logo = document.createElement("img");
+  logo.id = "tlama-carrier-logo";
+  logo.src = carrierLogos[targetCode];
+  logo.style.cssText = [
+    "position: fixed",
+    "left: 0",
+    "top: 0",
+    "width: 50px",
+    "height: 50px",
+    "object-fit: contain",
+    "border-radius: 12px",
+    "z-index: 1000",
+    "-webkit-print-color-adjust: exact",
+    "print-color-adjust: exact"
+  ].map(function(rule) { return rule + " !important"; }).join("; ");
+  document.body.appendChild(logo);
+}
+addCarrierLogo();
 
-  var s = carrierCodeElement.style;
-  s.position = "fixed";
-  s.left = "0px";
-  s.top = "0px";
-  var logoUrl = logoUrls[targetCode];
-  s.backgroundImage = "url(" + logoUrl + ")";
-  s.width = "50px";
-  s.height = "50px";
-  s.borderRadius = "12px";
-  s.backgroundSize = "contain";
-  s.backgroundPosition = "center";
-  s.zIndex = "-5";
-  s.display = "table-header-group";
 
-  document.body.appendChild(carrierCodeElement);
+function main() {
+  addCarrierLogo();
 
   addManufacturers();
 
@@ -79,9 +72,11 @@ function main() {
     ) {
       e.style.cssText = "background-color: #fff646 !important";
     }
-    e.innerHTML = e.innerHTML.replace("promo", "<span class='promo'>promo</span>")
-    e.innerHTML = e.innerHTML.replace("POZOR", "<span class='pozor'>POZOR</span>")
-    e.innerHTML = e.innerHTML.replace("Bazar", "<span class='bazar'>Bazar</span>")
+    // Don't reassign e.innerHTML here: that recreates the product <img>
+    // elements and the new ones are not loaded yet when Chrome prints.
+    highlightWord(e, "promo", "promo");
+    highlightWord(e, "POZOR", "pozor");
+    highlightWord(e, "Bazar", "bazar");
   }
   function addStorageColors(e) {
     let colors = {
@@ -145,6 +140,28 @@ function main() {
     lastTable.appendChild(c);
   }
 }
+// Wraps the first occurrence of `word` inside `root` in <span class=className>,
+// splitting text nodes in place so the rest of the cell (images) is untouched.
+function highlightWord(root, word, className) {
+  var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    var node = walker.currentNode;
+    var index = node.nodeValue.indexOf(word);
+    if (index === -1) {
+      continue;
+    }
+    if (node.parentElement.classList.contains(className)) {
+      return; // already highlighted
+    }
+    var match = node.splitText(index);
+    match.splitText(word.length);
+    var span = document.createElement("span");
+    span.className = className;
+    match.replaceWith(span);
+    span.appendChild(match);
+    return;
+  }
+}
 function addManufacturers() {
   var tables = document.querySelectorAll(".compact .compact tbody, #main-table-content");
   for (var table of tables) {
@@ -160,7 +177,7 @@ function addManufacturers() {
       }
       var manufacturerString = "(<b>Výrobce: " + product.manufacturer + "</b>)";
       var eanString = "(<b>EAN: " + product.ean + "</b>)";
-      row.children[2].innerHTML += manufacturerString + eanString;
+      row.children[2].insertAdjacentHTML("beforeend", manufacturerString + eanString);
     }
   }
 }
