@@ -51,6 +51,11 @@ addCarrierLogo();
 
 
 function main() {
+  // MassPrint is also used for invoices (faktury). Only expedition overviews
+  // have the carrier <h2>; leave every other printout untouched.
+  if (!document.querySelector("h2")) {
+    return;
+  }
   addCarrierLogo();
 
   addManufacturers();
